@@ -1,0 +1,91 @@
+# Every push and pull request: unit tests, the app's own self-test (real shells, hooks, connect,
+# Secret Guard, idle CPU) on Windows, Linux and Mac, and the end-to-end tests that drive the real
+# window on Windows and Linux (the Mac's web view has no driver for them).
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb webkit2gtk-driver
+      - run: npm ci
+      - name: Unit tests (page)
+        run: npm test
+      - name: Unit tests (app)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build (Mac app, for Intel and Apple chips)
+        if: runner.os == 'macOS' && !cancelled()
+        run: |
+          npm run tauri build -- --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p src-tauri/target/release
+          cp "src-tauri/target/universal-apple-darwin/release/bundle/macos/SiteGoose Terminal.app/Contents/MacOS/sitegoose-terminal" src-tauri/target/release/
+      - name: Mac app to download
+        if: runner.os == 'macOS' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SiteGoose-Terminal-Mac
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+      - name: Build
+        if: runner.os != 'macOS'
+        run: |
+          npm run build
+          cargo build --release --features tauri/custom-protocol --manifest-path src-tauri/Cargo.toml
+      - name: Self-test
+        shell: bash
+        # piped: on Windows the app has no console of its own, so its output needs somewhere to go
+        run: src-tauri/target/release/sitegoose-terminal --self-test | cat; test "${PIPESTATUS[0]}" = 0
+      - name: WebDriver
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          cargo install --locked tauri-driver@2.2.0
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Edge's driver, matching the installed WebView2
+            cargo install --locked --git https://github.com/chippers/msedgedriver-tool
+            msedgedriver-tool.exe
+            echo "$PWD" >> "$GITHUB_PATH"
+          fi
+      - name: End-to-end tests
+        if: runner.os != 'macOS'
+        shell: bash
+        env:
+          SGT_SHOTS: ${{ github.workspace }}/shots
+        run: |
+          mkdir -p shots
+          export SGT_APP="$PWD/src-tauri/target/release/sitegoose-terminal$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- npm run e2e
+          else
+            npm run e2e
+          fi
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore

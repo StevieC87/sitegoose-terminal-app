@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0
+
+The first version for Windows, Linux and Mac, rebuilt from the Linux-only SiteGoose Terminal 1.3.
+
+- Everything the Linux app does, up to its version 1.5: status on every tab, the recap line, pop-ups with Approve, sounds, grid view, branching, favourite folders, snippets, find, clickable paths, names and colours, and tabs plus Claude / Codex sessions coming back after a restart
+- **Secret Guard** keeps your keys out of what Claude Code, Codex, Gemini CLI and opencode read: `.env` files and private keys can't be opened, secret env variables are hidden, keys in a command's output become a tag, and commits and pushes with a key in them are stopped
+- Pasting a key into an AI session asks first, and keys on screen are covered for screenshots and screen sharing
+- `sitegoose-key` lets commands use keys from Windows Credential Manager, the Mac Keychain or your Linux keyring without showing them to the AI
+- A second window starts fresh instead of copying the open window's tabs
+- Windows: PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL tabs; pick one per tab or as the default
+- Connecting Claude Code, Codex and Gemini CLI is one click on first start, and covers each WSL distro too
+- Paste files copied in Explorer, or drop them on a tab, and their paths are typed in, quoted for that tab's shell
+- Updates download and install themselves, signed, then the app restarts with your tabs
+- `--self-test` checks the shells, hooks and connecting on your own machine

@@ -1,0 +1,60 @@
+# Push a tag like v0.1.1 to release: builds and signs the Windows installer, the Linux AppImage
+# and .deb and the macOS app, makes a draft GitHub release with them and latest.json (what the
+# app's update check reads). Publish the draft by hand once you've looked at it.
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (~/.tauri/sitegoose-terminal-app.key).
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: ''
+          - os: ubuntu-24.04
+            args: ''
+          - os: macos-latest
+            args: '--target universal-apple-darwin'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm ci
+      - name: Release notes from CHANGELOG.md
+        # the update dialog shows these, so they're this version's own section
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## " { if (on) exit; on = index($0, v) > 0; next } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          { echo 'NOTES<<SGT_END'; cat notes.md; echo SGT_END; } >> "$GITHUB_ENV"
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: SiteGoose Terminal ${{ github.ref_name }}
+          releaseBody: ${{ env.NOTES }}
+          releaseDraft: true
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}

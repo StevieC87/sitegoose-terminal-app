@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { findLinks, gluedPaths, notesHtml, osc7Path, osc99Path, readSession, shortFolder, timeAgo, versionNewer } from '../src/text.js';
+
+describe('findLinks', () => {
+  it('finds web links without trailing punctuation', () => {
+    const l = findLinks('see https://sitegoose.com/a?b=1. ok');
+    expect(l).toEqual([{ start: 4, end: 31, text: 'https://sitegoose.com/a?b=1', url: true }]);
+  });
+  it('finds Linux, relative and home paths with :line:col', () => {
+    const texts = findLinks('edit ~/x/y.js:12:3 and ./a/b and src/main.rs:9 and /etc/hosts').map((l) => l.text);
+    expect(texts).toEqual(['~/x/y.js:12:3', './a/b', 'src/main.rs:9', '/etc/hosts']);
+  });
+  it('finds Windows paths', () => {
+    const texts = findLinks('at C:\\Users\\a\\proj\\main.js:4, and .\\src\\x.ts').map((l) => l.text);
+    expect(texts).toEqual(['C:\\Users\\a\\proj\\main.js:4', '.\\src\\x.ts']);
+  });
+  it('does not take a path out of a link', () => {
+    expect(findLinks('https://x.com/a/b').length).toBe(1);
+  });
+});
+
+describe('gluedPaths', () => {
+  const lines = ['  Read /home/someone/Desktop/WEBDEVNEW/sitegoose-terminal-tauri/src-', '    tauri/src/main.rs', 'done'];
+  it('glues a path Claude broke over two lines, from either half', () => {
+    for (const here of [0, 1]) {
+      const g = gluedPaths(lines, here);
+      expect(g.length).toBe(1);
+      expect(g[0].candidates[0]).toBe('/home/someone/Desktop/WEBDEVNEW/sitegoose-terminal-tauri/src-tauri/src/main.rs');
+      expect(g[0].candidates).toContain('/home/someone/Desktop/WEBDEVNEW/sitegoose-terminal-tauri/src-');
+      expect(g[0].ranges).toEqual([{ line: 0, start: 7, end: 68 }, { line: 1, start: 4, end: 21 }]);
+    }
+  });
+  it('leaves lines alone that are not a broken path', () => {
+    expect(gluedPaths(['hello.', 'world'], 0)).toEqual([]);
+    expect(gluedPaths(['just one line /a/b'], 0)).toEqual([]);
+  });
+});
+
+describe('folders', () => {
+  it('reads OSC 7 and 9;9', () => {
+    expect(osc7Path('file://box/home/a%20b', false)).toBe('/home/a b');
+    expect(osc7Path('file:///c/Users/a', true)).toBe('C:\\Users\\a');
+    expect(osc7Path('file:///c/Users/a', false)).toBe('/c/Users/a');
+    expect(osc7Path('nope', false)).toBe(null);
+    expect(osc99Path('9;C:\\Users\\a')).toBe('C:\\Users\\a');
+    expect(osc99Path('4;1;50')).toBe(null);
+  });
+  it('shortens folders', () => {
+    expect(shortFolder('/home/a/proj', '/home/a')).toBe('~/proj');
+    expect(shortFolder('/home/ab', '/home/a')).toBe('/home/ab');
+    expect(shortFolder('C:\\Users\\A\\proj', 'C:\\Users\\a')).toBe('~\\proj');
+    expect(shortFolder('/home/a/very/long/folder/name/here/deep', '/home/a')).toBe('…/here/deep');
+    expect(shortFolder('/home/a/very/long/folder/name/here/deep', '/home/a', true)).toBe('~/very/long/folder/name/here/deep');
+  });
+});
+
+describe('small things', () => {
+  it('times', () => {
+    expect(timeAgo(1000, 1030)).toBe('just now');
+    expect(timeAgo(1000, 1000 + 125)).toBe('2 min ago');
+    expect(timeAgo(1000, 1000 + 7300)).toBe('2 h ago');
+  });
+  it('versions', () => {
+    expect(versionNewer('v0.2.0', '0.1.9')).toBe(true);
+    expect(versionNewer('0.1.0', '0.1.0')).toBe(false);
+    expect(versionNewer('1.2', '1.10')).toBe(false);
+  });
+  it('notes', () => {
+    expect(notesHtml('- **New** thing\n  more <b>')).toBe('<p>•&nbsp; <b>New</b> thing more &lt;b&gt;</p>');
+  });
+});
+
+describe('readSession', () => {
+  const shells = [{ id: 'pwsh' }, { id: 'cmd' }];
+  it('survives junk', () => {
+    for (const raw of ['', 'not json', '[]', 'null', '{"tabs": "x", "size": [1], "scale": "big"}']) {
+      const s = readSession(raw, { shells });
+      expect(s.tabs).toEqual([]);
+      expect(s.scale).toBe(1);
+      expect(s.shell).toBe('pwsh');
+    }
+  });
+  it('keeps good values and drops bad ones', () => {
+    const s = readSession(JSON.stringify({
+      tabs: [
+        { cwd: '/x', name: 'api', color: '#e5484d', shell: 'cmd', resume: { agent: 'claude', id: '0b7c6f2e-1234-4abc' }, grid: false },
+        { color: 'red', resume: { agent: 'claude', id: 'x; rm -rf ~' }, shell: 'evil' },
+      ],
+      current: 1, scale: 9, favourites: ['/a', 3], favourite_colours: { '/a': '#12a594', '/b': '#12a594' },
+      snippets: [{ title: 't', text: 'x' }, { title: 1 }], new_tab_agent: 'rm', connect: true,
+    }), { shells, agents: [{ cmd: 'claude' }] });
+    expect(s.tabs[0]).toMatchObject({ cwd: '/x', name: 'api', color: '#e5484d', shell: 'cmd', grid: false, resume: { agent: 'claude', id: '0b7c6f2e-1234-4abc' } });
+    expect(s.tabs[1]).toMatchObject({ color: null, resume: null, shell: null, grid: true });
+    expect(s.current).toBe(1);
+    expect(s.scale).toBe(3);
+    expect(s.favourites).toEqual(['/a']);
+    expect(s.favColors).toEqual({ '/a': '#12a594' });
+    expect(s.snippets).toEqual([{ title: 't', text: 'x' }]);
+    expect(s.newTabAgent).toBe(null);
+    expect(s.connect).toBe(true);
+  });
+  it('drops resumes when bringing sessions back is off', () => {
+    const s = readSession(JSON.stringify({ resume_sessions: false, tabs: [{ resume: { agent: 'codex', id: '0b7c6f2e-1234-4abc' } }] }));
+    expect(s.tabs[0].resume).toBe(null);
+  });
+});
