@@ -1,6 +1,8 @@
 // SiteGoose Terminal's window: tabs in the title bar, one tab or all of them in a grid, menus,
 // keys, pop-ups, saving the session, updates, Secret Guard, and connecting the AI tools.
 
+import { moveByDrag } from './drag.js';
+import { optionSymbol } from './typing.js';
 import '@xterm/xterm/css/xterm.css';
 import './styles.css';
 import { invoke } from '@tauri-apps/api/core';
@@ -80,13 +82,13 @@ class App {
     this.gridBtn = btn('', 'Show all tabs side by side (Ctrl+Shift+G)', icon('grid'), () => this.toggleGrid(), 'grid');
     this.updateBtn = el('button', { class: 'tb update', text: 'Update', hidden: true, onclick: () => this.showUpdate() });
     // the logo is a handle to move the window too, so the empty space can go to the tabs
-    const logo = el('img', { class: 'logo', src: '/icon.png', alt: '', title: `SiteGoose Terminal ${this.version} · sitegoose.com · drag to move the window`, draggable: 'false', 'data-tauri-drag-region': true });
-    const grip = el('div', { class: 'grip', 'data-tauri-drag-region': true }); // keeps the buttons off the window controls
+    const logo = el('img', { class: 'logo', src: '/icon.png', alt: '', title: `SiteGoose Terminal ${this.version} · sitegoose.com · drag to move the window`, draggable: 'false' });
+    const grip = el('div', { class: 'grip' }); // keeps the buttons off the window controls
     const controls = el('div', { class: 'wctl' },
       btn('wbtn', 'Minimise', icon('min'), () => win.minimize()),
       btn('wbtn', 'Maximise', icon('max'), () => win.toggleMaximize()),
       btn('wbtn wclose', 'Close', icon('close'), () => this.requestQuit()));
-    this.bar = el('div', { class: 'titlebar', 'data-tauri-drag-region': true }, logo, this.strip, this.addBtn, this.newBtn, this.favBtn, this.snipBtn, this.gridBtn, this.updateBtn, grip, controls);
+    this.bar = el('div', { class: 'titlebar' }, logo, this.strip, this.addBtn, this.newBtn, this.favBtn, this.snipBtn, this.gridBtn, this.updateBtn, grip, controls);
     this.connectBar = el('div', { class: 'connectbar', hidden: true });
     this.view = el('div', { class: 'view', 'data-testid': 'view' });
     // tabs not on screen wait here, off-screen at full size: a terminal must stay on the page to
@@ -94,7 +96,8 @@ class App {
     this.stage = el('div', { class: 'stage', 'aria-hidden': 'true' });
     document.body.append(this.bar, this.connectBar, this.view, this.stage);
     new ResizeObserver(() => this.fitTabs()).observe(this.strip);
-    this.bar.addEventListener('dblclick', (e) => e.target.hasAttribute('data-tauri-drag-region') && win.toggleMaximize());
+    this.bar.addEventListener('dblclick', (e) => !e.target.closest('button, .tab') && win.toggleMaximize());
+    moveByDrag(this.bar, () => win.startDragging());
   }
 
   banner() {
@@ -799,12 +802,14 @@ class App {
       if (k === 'v' && cur) return this.paste(cur), true;
     }
     if (plainCtrl) {
-      if (k === 'w' && cur) return cur.requestClose(), true;
+      // on a Mac, Ctrl+W deletes a word in the shell; Cmd+W closes the tab
+      if (k === 'w' && cur && !(mac && e.ctrlKey)) return cur.requestClose(), true;
+      if (k === 'q' && mac && e.metaKey) return this.requestQuit(), true; // the menu's own Quit wouldn't ask
       if (k === 'Tab') return this.cycle(1), true;
       if (k === 'PageDown') return this.cycle(1), true;
       if (k === 'PageUp') return this.cycle(-1), true;
     }
-    if (e.altKey && !ctrl && !e.shiftKey) {
+    if (e.altKey && !ctrl && !e.shiftKey && !(mac && optionSymbol(e))) {
       const digit = /^Digit([1-9])$/.exec(e.code);
       if (digit && this.tabs[+digit[1] - 1]) return this.select(this.tabs[+digit[1] - 1]), true;
     }

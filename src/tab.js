@@ -8,7 +8,8 @@ import { invoke, Channel } from '@tauri-apps/api/core';
 import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { el } from './ui.js';
 import { findCovers } from './secrets.js';
-import { escapeHtml, findLinks, gluedPaths, osc7Path, osc99Path, shortFolder, timeAgo } from './text.js';
+import { freshTextBox } from './typing.js';
+import { bareUrl, escapeHtml, findLinks, gluedPaths, osc7Path, osc99Path, shortFolder, timeAgo } from './text.js';
 
 const BG = '#1e1f22';
 const STATUS_COLORS = { working: '#f5a623', waiting: '#3b8beb', done: '#2ecc71', failed: '#ff3b30', stuck: '#ff3b30' };
@@ -165,6 +166,7 @@ export class Tab {
   /** Put the terminal on the page and start the shell (or take over a live one after a reload). */
   async start({ cwd, launch, resume, greet, attachId }) {
     this.term.open(this.body);
+    freshTextBox(this.term, this.app.platform === 'macos');
     // the covers lie on the terminal's own screen, so its padding and zoom are theirs too; clicks go through them
     this.covers = el('div', { class: 'covers' });
     this.body.querySelector('.xterm-screen').append(this.covers);
@@ -194,6 +196,8 @@ export class Tab {
     this.id = r.id;
     this.shell = r.shell;
     this.refit();
+    // it may have changed size while the shell started, when there was no id to report it with
+    invoke('tab_resize', { id: this.id, cols: this.term.cols, rows: this.term.rows });
   }
 
   output(buf) {
@@ -525,6 +529,8 @@ export class Tab {
       if (info.kind === 'dir') return openPath(info.path).then(() => true);
       if (info.kind === 'file') return revealItemInDir(info.path).then(() => true);
     }
+    const web = candidates.map((c) => c && bareUrl(c)).find(Boolean);
+    if (web) return openUrl(web).then(() => true);
     return false;
   }
 

@@ -5,6 +5,8 @@
 // Windows C:\... or .\...), with an optional :line:col
 export const URL_RE = /\b(?:https?|ftp|file):\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]]/g;
 export const PATH_RES = [
+  // a web address without https:// (claude.ai/settings, www.x.com): a path until nothing by that name is on disk
+  /\b(?:www\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}\b(?!\/)|(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?\/(?:[^\s<>"'`]*[^\s<>"'`.,;:!?)\]])?)/gi,
   /(?:~|\.{1,2})?\/[\w.\-@+%~/]*[\w\-@+%~/](?::\d+){0,2}/g,
   /\b[\w.\-@+]+(?:\/[\w.\-@+%]+)+(?::\d+){0,2}/g,
   /\b[A-Za-z]:[\\/][^\s<>"'`|*?]*[^\s<>"'`|*?.,;:!)\]](?::\d+){0,2}/g,
@@ -16,8 +18,13 @@ const PATHISH_START = /^\s+[\w.\-@+%~/\\]/;
 
 function matchesOf(re, text) {
   const out = [];
-  for (const m of text.matchAll(new RegExp(re.source, 'g'))) out.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
+  for (const m of text.matchAll(new RegExp(re.source, re.flags))) out.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
   return out;
+}
+
+/** "claude.ai/settings" as a web address, or null when it doesn't look like one. */
+export function bareUrl(text) {
+  return /^(?:www\.[a-z0-9.-]+\.[a-z]{2,24}|(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?\/)/i.test(text) ? `https://${text}` : null;
 }
 
 /** Every path match on a text, the longest kept where they overlap ("src/a.rs", not its "/a.rs"). */

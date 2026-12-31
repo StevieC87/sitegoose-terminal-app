@@ -93,10 +93,11 @@ Once a day the app asks GitHub for the latest release. That one request is all i
 | Ctrl+click a link / path | Open link in browser · open folder · show file in its folder |
 | Double-click tab | Rename |
 | Middle-click tab | Close |
+| Drag the logo or any button at the top right | Move the window |
 | Drag tab | Reorder (with one tab: move the window) |
 | Drag a grid square by its top line | Swap it with another square |
 
-On a Mac, Cmd works wherever Ctrl is listed.
+On a Mac, Cmd works wherever Ctrl is listed. Click links with Cmd, and close a tab with Cmd+W: Ctrl+W deletes a word there, as in other Mac terminals. Cmd+Q closes the window, and asks first if something is running.
 
 ## How it works
 

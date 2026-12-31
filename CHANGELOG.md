@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: text you had already typed could come out again while typing, mostly on a Mac
+- Fixed: a new or restored tab could draw for the wrong width, with lines wrapped over each other, mostly in the grid
+- Drag the window by the logo or any button at the top right, not only by the empty space
+- Web addresses without https:// (claude.ai/settings, www.example.com) open too
+- Mac: Option types { [ | \ @ on keyboards that have them there; Ctrl+W deletes a word instead of closing the tab; Cmd+Q asks before closing running programs
+
 ## 0.1.0
 
 The first version for Windows, Linux and Mac, rebuilt from the Linux-only SiteGoose Terminal 1.3.

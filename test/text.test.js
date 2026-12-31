@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findLinks, gluedPaths, notesHtml, osc7Path, osc99Path, readSession, shortFolder, timeAgo, versionNewer } from '../src/text.js';
+import { bareUrl, findLinks, gluedPaths, notesHtml, osc7Path, osc99Path, readSession, shortFolder, timeAgo, versionNewer } from '../src/text.js';
 
 describe('findLinks', () => {
   it('finds web links without trailing punctuation', () => {
@@ -13,6 +13,15 @@ describe('findLinks', () => {
   it('finds Windows paths', () => {
     const texts = findLinks('at C:\\Users\\a\\proj\\main.js:4, and .\\src\\x.ts').map((l) => l.text);
     expect(texts).toEqual(['C:\\Users\\a\\proj\\main.js:4', '.\\src\\x.ts']);
+  });
+  it('finds web addresses without https://', () => {
+    const texts = findLinks('open claude.ai/settings/connectors, or github.com/login?a=1&b=2. See www.sitegoose.com!').map((l) => l.text);
+    expect(texts).toEqual(['claude.ai/settings/connectors', 'github.com/login?a=1&b=2', 'www.sitegoose.com']);
+    expect(texts.map(bareUrl)).toEqual(texts.map((t) => `https://${t}`));
+  });
+  it('does not take files for web addresses', () => {
+    expect(['src/main.rs', '/etc/x.com/a', './a.b/c', '~/x.y/z', 'main.rs', 'node_modules/a.js'].map(bareUrl)).toEqual([null, null, null, null, null, null]);
+    expect(findLinks('/Users/me/my.app/Contents/x and main.rs').map((l) => l.text)).toEqual(['/Users/me/my.app/Contents/x']);
   });
   it('does not take a path out of a link', () => {
     expect(findLinks('https://x.com/a/b').length).toBe(1);
