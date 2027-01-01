@@ -41,7 +41,11 @@ jobs:
         run: |
           npm run tauri build -- --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
           mkdir -p src-tauri/target/release
-          cp "src-tauri/target/universal-apple-darwin/release/bundle/macos/SiteGoose Terminal.app/Contents/MacOS/sitegoose-terminal" src-tauri/target/release/
+          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/SiteGoose Terminal.app"
+          lipo "$app/Contents/MacOS/sitegoose-terminal" -verify_arch arm64 x86_64
+          lipo "$app/Contents/MacOS/sitegoose-key" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "$app"
+          cp "$app/Contents/MacOS/"* src-tauri/target/release/
       - name: Mac app to download
         if: runner.os == 'macOS' && !cancelled()
         uses: actions/upload-artifact@v4
