@@ -15,10 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            args: ''
-          - os: ubuntu-24.04
-            args: ''
+          # Mac only for now. Put these back once Windows has been checked by hand:
+          # - os: windows-latest
+          #   args: ''
+          # - os: ubuntu-24.04
+          #   args: ''
           - os: macos-latest
             args: '--target universal-apple-darwin'
     runs-on: ${{ matrix.os }}

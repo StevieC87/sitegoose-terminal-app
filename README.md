@@ -36,11 +36,11 @@ Running several Claude Code, Codex, Gemini or opencode sessions means clicking t
 
 ## Install
 
-**Windows:** download `SiteGoose Terminal_<version>_x64-setup.exe` from the [latest release](https://github.com/StevieC87/sitegoose-terminal-app/releases/latest) and run it. It installs for your user only (no admin). Windows may show "Windows protected your PC" because the installer isn't code-signed yet: click **More info → Run anyway**.
+**Mac (Intel and Apple chips):** download the `.dmg` from the [latest release](https://github.com/StevieC87/sitegoose-terminal-app/releases/latest), open it and drag the app into Applications. Apple hasn't approved it yet, so the Mac blocks it the first time: close the warning, go to **System Settings → Privacy & Security** and click **Open Anyway**. You only do this once.
 
-**Linux:** the `.AppImage` (make it executable and run it) or the `.deb` from the same page. Needs WebKitGTK 4.1, which Ubuntu 22.04+, Debian 12+ and Fedora 39+ have.
+**Windows:** still being tested, not released yet.
 
-**Mac:** the `.dmg`. It isn't notarised yet: right-click the app → **Open** the first time.
+**Linux:** use the [Linux SiteGoose Terminal](https://github.com/StevieC87/sitegoose-terminal). A Linux build of this version isn't released yet.
 
 On first start the app offers to **connect Claude Code, Codex and Gemini CLI**. That adds its hooks to `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.gemini/settings.json`, and a `notify` line to `~/.codex/config.toml`, keeping your other settings and backing them up first (`*.bak-sitegoose-app`). The hooks do nothing outside SiteGoose Terminal. On Windows it also connects the ones inside each WSL distro. Restart running AI sessions afterwards. Disconnect any time from a tab's ▾ menu; uninstalling disconnects too.
 

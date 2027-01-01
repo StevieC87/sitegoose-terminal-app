@@ -1,6 +1,6 @@
 [package]
 name = "sitegoose-terminal"
-version = "0.1.0"
+version = "0.1.1"
 description = "A terminal whose tabs show when your AI coding agent is working, needs you, or is done"
 authors = ["SiteGoose"]
 license = "MIT"

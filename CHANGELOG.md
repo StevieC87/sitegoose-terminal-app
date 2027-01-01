@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
+
+The first public version, for Mac (Intel and Apple chips). Windows is still being tested.
+
+**First time you open it:** the Mac blocks it because Apple hasn't approved it yet. Close the warning, go to System Settings → Privacy & Security and click **Open Anyway**. You only do this once.
 
 - Fixed: text you had already typed could come out again while typing, mostly on a Mac
 - Fixed: a new or restored tab could draw for the wrong width, with lines wrapped over each other, mostly in the grid
