@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.2 (not released yet)
+## 0.1.2
+
+**First time you install it:** the Mac blocks it because Apple hasn't approved it yet. Close the warning, go to System Settings → Privacy & Security and click **Open Anyway**.
 
 - Ctrl+click opens files and folders with spaces in their name, and a path split over two lines from either line
 
