@@ -2,6 +2,8 @@
 
 ## 0.1.2
 
+For Mac (Intel and Apple chips): download the `.dmg` below, open it and drag the app into Applications. Windows is still being tested. On Linux, use the [Linux SiteGoose Terminal](https://github.com/StevieC87/sitegoose-terminal).
+
 **First time you install it:** the Mac blocks it because Apple hasn't approved it yet. Close the warning, go to System Settings → Privacy & Security and click **Open Anyway**.
 
 - Ctrl+click opens files and folders with spaces in their name, and a path split over two lines from either line
