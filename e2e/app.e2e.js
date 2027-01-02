@@ -1,5 +1,7 @@
 // The real window: tabs, keys, grid, find, status, the pop-up, closing and snippets.
 import { browser, $, $$, expect } from '@wdio/globals';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const win = process.platform === 'win32';
@@ -35,6 +37,58 @@ describe('SiteGoose Terminal', () => {
   it('runs a command and shows its output', async () => {
     await typeLine(marker);
     await browser.waitUntil(async () => (await screen()).includes('hello_42'), { timeout: 15000, timeoutMsg: 'no output' });
+  });
+
+  it('finds a path with spaces, from any word in it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sgt-'));
+    const file = join(dir, 'My File (1) x.txt');
+    writeFileSync(file, '');
+    await typeLine(`echo "see ${file} now"`);
+    const found = () => app(async () => {
+      const t = window.__sgt.cur;
+      const b = t.term.buffer.active;
+      const out = [];
+      for (let y = 1; y <= b.length; y++) out.push(...(await new Promise((cb) => t.provideLinks(y, cb))).map((l) => l.text));
+      return out;
+    });
+    await browser.waitUntil(async () => (await found()).includes(file), { timeout: 15000, timeoutMsg: 'path with spaces not found' });
+    rmSync(dir, { recursive: true });
+  });
+
+  it('Ctrl+click opens a path split over two lines, from either line, and one with spaces', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sgt-'));
+    const split = join(dir, 'split-name.txt');
+    const spaced = join(dir, 'My File.txt');
+    for (const f of [split, spaced]) writeFileSync(f, '');
+    // what a click would open, without starting a file manager
+    await app(() => {
+      const t = window.__sgt.cur;
+      window.__clicks = [];
+      t.open = async (candidates) => window.__clicks.push(candidates);
+    });
+    await app((text) => window.__sgt.cur.term.write(text), `\r\n\r\n  ${split.slice(0, -8)}\r\n  ${split.slice(-8)}\r\n\r\n  ${spaced} ok\r\n`);
+    const click = async (find, into) => {
+      const at = await app((find, into) => {
+        const { term } = window.__sgt.cur;
+        const b = term.buffer.active;
+        const r = document.querySelector('.pane.active .xterm-screen').getBoundingClientRect();
+        for (let y = term.rows - 1; y >= 0; y--) {
+          const x = (b.getLine(b.viewportY + y)?.translateToString(true) ?? '').indexOf(find);
+          if (x >= 0) return { x: Math.round(r.x + ((x + into + 0.5) * r.width) / term.cols), y: Math.round(r.y + ((y + 0.5) * r.height) / term.rows) };
+        }
+        return null;
+      }, find, into);
+      await app(() => (window.__clicks.length = 0));
+      await browser.action('pointer').move({ x: at.x - 9, y: at.y }).move(at).pause(400).perform(true);
+      await browser.actions([browser.action('key').down('\uE009').pause(100).pause(100).pause(100).up('\uE009'),
+        browser.action('pointer').move(at).down().up().pause(100)]);
+      await browser.pause(300);
+      return app(() => window.__clicks[0]?.[0] ?? null);
+    };
+    const got = [await click(split.slice(0, -8), 4), await click('name.txt', 2), await click(spaced, 4), await click('File.txt ok', 2)];
+    await app(() => delete window.__sgt.cur.open);
+    rmSync(dir, { recursive: true });
+    expect(got).toEqual([split, split, spaced, spaced]);
   });
 
   it('Ctrl+Shift+T opens a tab, Ctrl+Tab and Alt+1 switch', async () => {

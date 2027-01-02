@@ -94,7 +94,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             init, session_load, session_save, session_release, guard_get, guard_set, guard_allow, guard_unknown, git_check, git_check_set, keys_list, key_save, key_remove, ui_state_set, tab_spawn, tab_attach, tab_write, tab_ack, tab_resize, tab_kill, tab_running,
-            tab_cwd, tab_set_cwd, tab_approve, path_info, paste_files, quote_paths, connect_run, popup_show, popup_current, popup_action, popup_hide, app_exit
+            tab_cwd, tab_set_cwd, tab_approve, path_info, paths_first, paste_files, quote_paths, connect_run, popup_show, popup_current, popup_action, popup_hide, app_exit
         ])
         .build(tauri::generate_context!())
         .expect("error while starting SiteGoose Terminal")
@@ -385,6 +385,21 @@ fn tab_approve(st: State<AppState>, id: String, kind: String, stamp: f64) -> boo
 /// What a Ctrl+clicked path is: a folder, a file, or nothing. `~`, relative and :line:col handled.
 #[tauri::command]
 fn path_info(text: String, cwd: Option<String>, shell: Option<String>) -> Value {
+    let path = clicked_path(&text, cwd.as_deref(), shell.as_deref());
+    let kind = if path.is_dir() { "dir" } else if path.exists() { "file" } else { "none" };
+    json!({ "kind": kind, "path": path })
+}
+
+/// For each group of ways to read a path, the first that's really there.
+#[tauri::command]
+async fn paths_first(groups: Vec<Vec<String>>, cwd: Option<String>, shell: Option<String>) -> Vec<Option<usize>> {
+    // a WSL or network folder can be slow to answer: off the main thread
+    tauri::async_runtime::spawn_blocking(move || {
+        groups.iter().map(|g| g.iter().position(|t| clicked_path(t, cwd.as_deref(), shell.as_deref()).exists())).collect()
+    }).await.unwrap_or_default()
+}
+
+fn clicked_path(text: &str, cwd: Option<&str>, shell: Option<&str>) -> PathBuf {
     let t = text.trim().trim_matches(|c| c == '\'' || c == '"' || c == '`');
     let mut p = t.to_string();
     // drop :line:col (but not a Windows drive's colon)
@@ -397,8 +412,8 @@ fn path_info(text: String, cwd: Option<String>, shell: Option<String>) -> Value 
     }
     let home = paths::home();
     // a WSL or Git Bash tab prints its own kind of path (/mnt/c/…, /c/…, /home/me/…)
-    let host = shell.as_deref().and_then(|s| shells::host_path(s, &p, cwd.as_deref()));
-    let path = if let Some(h) = host {
+    let host = shell.and_then(|s| shells::host_path(s, &p, cwd));
+    if let Some(h) = host {
         PathBuf::from(h)
     } else if p == "~" {
         home.clone()
@@ -407,9 +422,7 @@ fn path_info(text: String, cwd: Option<String>, shell: Option<String>) -> Value 
     } else {
         let pb = PathBuf::from(&p);
         if pb.is_absolute() { pb } else { cwd.filter(|c| !c.is_empty()).map(PathBuf::from).unwrap_or(home).join(pb) }
-    };
-    let kind = if path.is_dir() { "dir" } else if path.exists() { "file" } else { "none" };
-    json!({ "kind": kind, "path": path })
+    }
 }
 
 /// Copied files, typed in as this shell's quoted paths ("" if the clipboard holds no files).

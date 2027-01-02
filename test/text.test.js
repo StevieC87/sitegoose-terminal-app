@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bareUrl, findLinks, gluedPaths, notesHtml, osc7Path, osc99Path, readSession, shortFolder, timeAgo, versionNewer } from '../src/text.js';
+import { bareUrl, findLinks, gluedPaths, notesHtml, osc7Path, osc99Path, readSession, shortFolder, spacedPaths, joinLines, timeAgo, versionNewer } from '../src/text.js';
 
 describe('findLinks', () => {
   it('finds web links without trailing punctuation', () => {
@@ -25,6 +25,31 @@ describe('findLinks', () => {
   });
   it('does not take a path out of a link', () => {
     expect(findLinks('https://x.com/a/b').length).toBe(1);
+  });
+});
+
+describe('spacedPaths', () => {
+  const ways = (t) => spacedPaths(t).map((g) => g.map((w) => w.text));
+  it('offers every end of a path with spaces, longest first', () => {
+    expect(ways('/out/SiteGoose Terminal_0.1.1_x64-setup.exe')).toEqual([['/out/SiteGoose Terminal_0.1.1_x64-setup.exe']]);
+    expect(ways('see C:\\Program Files\\Git now.')[0]).toEqual(['C:\\Program Files\\Git now', 'C:\\Program Files\\Git']);
+    expect(ways('"/a/b c.txt" is it')[0]).toEqual(['/a/b c.txt']);
+    expect(ways('/a/copy (1)')[0]).toEqual(['/a/copy (1)', '/a/copy (1']);
+  });
+  it('gives positions that match the text', () => {
+    const t = 'see ~/My Files/x y.pdf, ok';
+    for (const w of spacedPaths(t).flat()) expect(t.slice(w.start, w.end)).toBe(w.text);
+  });
+  it('leaves links and paths without spaces alone', () => {
+    expect(ways('https://x.com/a b')).toEqual([]);
+    expect(ways('/etc/hosts')).toEqual([]);
+    expect(ways('/etc/hosts  two')).toEqual([]);
+  });
+  it('reads a path broken at its space', () => {
+    const j = joinLines(['  /out/SiteGoose', '  Terminal_0.1.1.exe'], 1, ' ');
+    const [w] = spacedPaths(j.text)[0];
+    expect(w.text).toBe('/out/SiteGoose Terminal_0.1.1.exe');
+    expect([j.from[w.start], j.from[w.end - 1]]).toEqual([{ line: 0, col: 2 }, { line: 1, col: 19 }]);
   });
 });
 

@@ -43,15 +43,34 @@ export function findLinks(text) {
 }
 
 /**
- * Paths a program broke onto the next line itself (Claude Code puts a real newline, plus indent, in
- * long paths, so the terminal only sees half). `lines` are the screen lines around `here` (an index
- * into it). Returns [{ranges: [{line, start, end}], candidates}] for each path crossing a break
- * that touches line `here`; candidates are the ways to read it, longest first, since half a path
- * can be a real folder too.
+ * Paths with spaces in them ("C:\\Program Files\\Git", "/a/b c.pdf"). Only the disk knows where one ends,
+ * so each comes as [{start, end, text}], the ways to read it, longest first.
  */
-export function gluedPaths(lines, here) {
+export function spacedPaths(text) {
+  const urls = matchesOf(URL_RE, text);
+  const out = [];
+  for (const { start } of pathMatches(text, urls).sort((a, b) => a.start - b.start).slice(0, 8)) {
+    const run = /^[^\s"`<>|]+(?: [^\s"`<>|]+){1,12}/.exec(text.slice(start));
+    if (!run) continue;
+    const ways = new Set();
+    for (const w of run[0].matchAll(/ \S+/g)) {
+      const whole = run[0].slice(0, w.index + w[0].length);
+      if (/[)\]]$/.test(whole)) ways.add(whole);
+      const bare = whole.replace(/[.,;:!?)\]']+$/, '');
+      if (bare.trimEnd().includes(' ')) ways.add(bare.trimEnd());
+    }
+    out.push([...ways].sort((a, b) => b.length - a.length).map((t) => ({ start, end: start + t.length, text: t })));
+  }
+  return out.filter((ways) => ways.length);
+}
+
+/**
+ * The lines around `here` that a program may have broken a path over, as one text: {text, from, joins},
+ * with where each character came from ({line, col}, null for `sep`). Null when there's nothing to join.
+ */
+export function joinLines(lines, here, sep = '') {
   const at = (i) => (i >= 0 && i < lines.length ? lines[i].replace(/\s+$/, '') : null);
-  if (!at(here)) return [];
+  if (!at(here)) return null;
   let first = here;
   let last = here;
   for (let k = 1; k <= 3; k++) {
@@ -64,20 +83,37 @@ export function gluedPaths(lines, here) {
     if (!down || !PATHISH_END.test(at(last)) || !PATHISH_START.test(down)) break;
     last = here + k;
   }
-  if (first === last) return []; // nothing glued: the usual matching already covers it
-  // joined text, and where each of its characters came from
+  if (first === last) return null;
   let joined = '';
   const from = [];
   const joins = [];
   for (let i = first; i <= last; i++) {
     const text = at(i);
     const lead = i === first ? 0 : text.length - text.replace(/^\s+/, '').length;
-    if (i > first) joins.push(joined.length);
+    if (i > first) {
+      joined += sep;
+      for (let c = 0; c < sep.length; c++) from.push(null);
+      joins.push(joined.length);
+    }
     for (let c = lead; c < text.length; c++) {
       joined += text[c];
       from.push({ line: i, col: c });
     }
   }
+  return { text: joined, from, joins };
+}
+
+/**
+ * Paths a program broke onto the next line itself (Claude Code puts a real newline, plus indent, in
+ * long paths, so the terminal only sees half). `lines` are the screen lines around `here` (an index
+ * into it). Returns [{ranges: [{line, start, end}], candidates}] for each path crossing a break
+ * that touches line `here`; candidates are the ways to read it, longest first, since half a path
+ * can be a real folder too.
+ */
+export function gluedPaths(lines, here) {
+  const glued = joinLines(lines, here);
+  if (!glued) return []; // nothing glued: the usual matching already covers it
+  const { text: joined, from, joins } = glued;
   const out = [];
   {
     for (const m of pathMatches(joined)) {

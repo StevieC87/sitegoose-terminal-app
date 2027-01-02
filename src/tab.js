@@ -9,7 +9,7 @@ import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { el } from './ui.js';
 import { findCovers } from './secrets.js';
 import { freshTextBox } from './typing.js';
-import { bareUrl, escapeHtml, findLinks, gluedPaths, osc7Path, osc99Path, shortFolder, timeAgo } from './text.js';
+import { bareUrl, escapeHtml, findLinks, gluedPaths, joinLines, osc7Path, osc99Path, shortFolder, spacedPaths, timeAgo } from './text.js';
 
 const BG = '#1e1f22';
 const STATUS_COLORS = { working: '#f5a623', waiting: '#3b8beb', done: '#2ecc71', failed: '#ff3b30', stuck: '#ff3b30' };
@@ -93,7 +93,7 @@ export class Tab {
       this.setCwd(p);
       return true;
     });
-    t.registerLinkProvider({ provideLinks: (y, cb) => cb(this.linksAt(y)) });
+    t.registerLinkProvider({ provideLinks: (y, cb) => this.provideLinks(y, cb) });
     // keys on screen are covered before the next redraw; scrolling and resizing move the covers
     t.onWriteParsed(() => this.placeCovers());
     t.onScroll(() => this.placeCovers());
@@ -461,11 +461,17 @@ export class Tab {
 
   // ---- links ----
 
-  /** Links and paths on screen line y (1-based) for Ctrl+click, including paths broken over lines. */
-  linksAt(y) {
+  async provideLinks(y, cb) {
+    const asked = (this.linkAsk = (this.linkAsk || 0) + 1);
+    const spaced = await this.spacedAt(y).catch(() => []);
+    // the mouse is on another line by now: xterm would take these for that line's
+    if (asked === this.linkAsk) cb([...spaced, ...this.linksAt(y)]);
+  }
+
+  /** The line on screen that row y belongs to: rows the terminal wrapped itself belong together. */
+  lineAt(y) {
     const buf = this.term.buffer.active;
     const row = (i) => buf.getLine(i)?.translateToString(true) ?? null;
-    // the logical line: rows the terminal wrapped itself belong together
     let s = y - 1;
     while (s > 0 && buf.getLine(s)?.isWrapped) s--;
     let e = y - 1;
@@ -474,32 +480,63 @@ export class Tab {
     let text = '';
     for (let i = s; i <= e; i++) text += i < e ? (buf.getLine(i)?.translateToString(false) ?? '') : row(i);
     const pos = (idx) => ({ x: (idx % cols) + 1, y: s + Math.floor(idx / cols) + 1 });
-    const links = [];
+    // and the rows around it, for a path Claude broke onto the next line itself
+    const first = Math.max(0, y - 4);
+    const lines = [];
+    for (let i = first; i < y + 3; i++) lines.push(row(i) ?? '');
+    return { text, pos, first, lines };
+  }
+
+  /** Links to paths with spaces in them, which only the disk can tell the end of. */
+  async spacedAt(y) {
+    const { text, pos, first, lines } = this.lineAt(y);
+    const found = spacedPaths(text).map((ways) => ({ ways, pos }));
+    for (const sep of [' ', '']) {
+      const j = joinLines(lines, y - 1 - first, sep);
+      if (j) found.push(...spacedPaths(j.text).map((ways) => ({ ways, pos: (i) => ({ x: j.from[i].col + 1, y: first + j.from[i].line + 1 }) })));
+    }
+    if (!found.length) return [];
+    const hits = await invoke('paths_first', { groups: found.map((f) => f.ways.map((w) => w.text)), cwd: await this.cwd(), shell: this.shell });
+    return found.flatMap(({ ways, pos: at }, n) => {
+      const w = ways[hits[n] ?? -1];
+      if (!w) return [];
+      const a = at(w.start);
+      const b = at(w.end - 1);
+      return a.y > y || b.y < y ? [] : [this.link(a, b, [w.text], false)];
+    }).sort((a, b) => b.text.length - a.text.length);
+  }
+
+  /** Links and paths on screen line y (1-based) for Ctrl+click, including paths broken over lines. */
+  linksAt(y) {
+    const { text, pos, first, lines } = this.lineAt(y);
+    const plain = [];
     for (const m of findLinks(text)) {
       const a = pos(m.start);
       const b = pos(m.end - 1);
       if (a.y > y || b.y < y) continue;
-      links.push(this.link(a, b, [m.text], m.url));
+      plain.push(this.link(a, b, [m.text], m.url));
     }
-    // a path Claude broke onto the next line itself
-    const first = Math.max(0, y - 4);
-    const lines = [];
-    for (let i = first; i < y + 3; i++) lines.push(row(i) ?? '');
-    for (const g of gluedPaths(lines, y - 1 - first)) {
+    // a path Claude broke onto the next line itself. It comes before its own half on this line, which
+    // xterm would open instead, but after web links
+    const glued = gluedPaths(lines, y - 1 - first).map((g) => {
       const a = g.ranges[0];
       const b = g.ranges[g.ranges.length - 1];
-      links.push(this.link({ x: a.start + 1, y: first + a.line + 1 }, { x: b.end, y: first + b.line + 1 }, g.candidates, false));
-    }
-    return links;
+      const halves = plain.filter((l) => !l.url && g.candidates.includes(l.text)).map((l) => l.text);
+      return this.link({ x: a.start + 1, y: first + a.line + 1 }, { x: b.end, y: first + b.line + 1 }, g.candidates, false, halves);
+    });
+    return [...plain.filter((l) => l.url), ...glued, ...plain.filter((l) => !l.url)];
   }
 
-  link(start, end, candidates, url) {
+  /** `web`: which of them may be a web address without https://, if none is on disk. */
+  link(start, end, candidates, url, web = candidates) {
     return {
       range: { start, end },
       text: candidates[0],
       candidates,
+      url,
+      web,
       decorations: { underline: true, pointerCursor: true },
-      activate: (e) => (e.ctrlKey || e.metaKey) && this.open(candidates, url),
+      activate: (e) => (e.ctrlKey || e.metaKey) && this.open(candidates, url, web),
     };
   }
 
@@ -508,15 +545,15 @@ export class Tab {
   async openMarked(uri, range) {
     if ((await this.open([uri], true)) || !range) return;
     const { x, y } = range.start;
-    for (const l of this.linksAt(y)) {
+    for (const l of [...(await this.spacedAt(y).catch(() => [])), ...this.linksAt(y)]) {
       const after = l.range.start.y < y || l.range.start.x <= x;
       const before = l.range.end.y > y || l.range.end.x >= x;
-      if (after && before && (await this.open(l.candidates, false))) return;
+      if (after && before && (await this.open(l.candidates, l.url, l.web))) return;
     }
   }
 
   /** True if something was opened: a clicked link in the browser, a folder in the file manager, or show a file in its folder. */
-  async open(candidates, url) {
+  async open(candidates, url, web = candidates) {
     if (url || /^[a-z][a-z0-9+.-]*:\/\//i.test(candidates[0])) {
       if (/^(https?|ftp|mailto):/i.test(candidates[0])) return openUrl(candidates[0]).then(() => true);
       if (/^file:\/\//i.test(candidates[0])) candidates = [osc7Path(candidates[0], this.app.platform === 'windows')];
@@ -529,8 +566,8 @@ export class Tab {
       if (info.kind === 'dir') return openPath(info.path).then(() => true);
       if (info.kind === 'file') return revealItemInDir(info.path).then(() => true);
     }
-    const web = candidates.map((c) => c && bareUrl(c)).find(Boolean);
-    if (web) return openUrl(web).then(() => true);
+    const address = web.map((c) => c && bareUrl(c)).find(Boolean);
+    if (address) return openUrl(address).then(() => true);
     return false;
   }
 

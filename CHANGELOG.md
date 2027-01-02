@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (not released yet)
+
+- Ctrl+click opens files and folders with spaces in their name, and a path split over two lines from either line
+
 ## 0.1.1
 
 The first public version, for Mac (Intel and Apple chips). Windows is still being tested.
